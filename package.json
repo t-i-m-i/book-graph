@@ -1,0 +1,28 @@
+{
+  "name": "book-graph",
+  "version": "1.0.0",
+  "description": "GraphQL with Express and SQLite",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "start": "node --watch src/server.ts",
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml src/*.test.ts"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "dataloader": "^2.2.3",
+    "express": "^5.3.0",
+    "graphql": "^17.1.0",
+    "graphql-http": "^1.23.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}
