@@ -1,0 +1,129 @@
+<!doctype html>
+<!-- A GraphQL CLIENT with no build step: React + htm from a CDN, served as a static file.
+     htm gives JSX-like templates (html`<div>${x}</div>`) without Babel or Vite. -->
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>book-graph catalog</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    .book { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .book h3 { margin: 0; }
+    .meta { color: #666; font-size: 14px; }
+    .reviews { margin: .5rem 0; padding-left: 1.2rem; }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
+    form input[type=text] { flex: 1; min-width: 8rem; }
+    .error { color: #b00020; }
+  </style>
+</head>
+<body>
+<div id="root">Loading…</div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3/dist/htm.js"></script>
+<script>
+  const { useState, useEffect, useCallback } = React;
+  const html = htm.bind(React.createElement);
+
+  // ---------------------------------------------------------------------------
+  // The whole "GraphQL client": POST { query, variables } to /graphql, read { data, errors }.
+  // (Apollo/urql/etc. are conveniences on top of exactly this.)
+  // ---------------------------------------------------------------------------
+  async function gql(query, variables) {
+    const res = await fetch("/graphql", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables }),
+    });
+    const body = await res.json();
+    // GraphQL errors come back with HTTP 200, inside the body.
+    if (body.errors) throw new Error(body.errors.map((e) => e.message).join("; "));
+    return body.data;
+  }
+
+  // The QUERY lives here, in the frontend. We ask for exactly the fields this page shows.
+  const BOOKS_QUERY = `
+    query Catalog {
+      books {
+        id
+        title
+        year
+        genre
+        averageRating
+        author { name }
+        reviews { id rating comment }
+      }
+    }`;
+
+  // The MUTATION. $vars are filled from the `variables` object, never string-concatenated.
+  // It returns the new review, and we could pick any fields from it.
+  const ADD_REVIEW = `
+    mutation AddReview($bookId: ID!, $rating: Int!, $comment: String) {
+      addReview(bookId: $bookId, rating: $rating, comment: $comment) { id }
+    }`;
+
+  function ReviewForm({ bookId, onAdded }) {
+    const [rating, setRating] = useState(5);
+    const [comment, setComment] = useState("");
+    const [error, setError] = useState(null);
+
+    async function submit(e) {
+      e.preventDefault();
+      setError(null);
+      try {
+        await gql(ADD_REVIEW, { bookId, rating: Number(rating), comment: comment || null });
+        setComment("");
+        onAdded(); // refetch the list so the new review shows up
+      } catch (err) {
+        setError(err.message);
+      }
+    }
+
+    return html`
+      <form onSubmit=${submit}>
+        <select value=${rating} onChange=${(e) => setRating(e.target.value)}>
+          ${[5, 4, 3, 2, 1].map((n) => html`<option key=${n} value=${n}>${n} ★</option>`)}
+        </select>
+        <input type="text" placeholder="Comment (optional)" value=${comment}
+               onChange=${(e) => setComment(e.target.value)} />
+        <button type="submit">Add review</button>
+        ${error && html`<span class="error">${error}</span>`}
+      </form>`;
+  }
+
+  function Book({ book, onAdded }) {
+    return html`
+      <div class="book">
+        <h3>${book.title}</h3>
+        <div class="meta">
+          ${book.author.name} · ${book.year ?? "n/a"} · ${book.genre} ·
+          ${book.averageRating === null ? "no ratings yet" : book.averageRating.toFixed(1) + " ★ avg"}
+        </div>
+        <ul class="reviews">
+          ${book.reviews.map((r) => html`<li key=${r.id}>${r.rating} ★ ${r.comment ?? ""}</li>`)}
+        </ul>
+        <${ReviewForm} bookId=${book.id} onAdded=${onAdded} />
+      </div>`;
+  }
+
+  function Catalog() {
+    const [books, setBooks] = useState(null);
+    const [error, setError] = useState(null);
+
+    const load = useCallback(() => {
+      gql(BOOKS_QUERY).then((d) => setBooks(d.books)).catch((e) => setError(e.message));
+    }, []);
+    useEffect(load, [load]);
+
+    if (error) return html`<p class="error">${error}</p>`;
+    if (!books) return html`<p>Loading…</p>`;
+    return html`
+      <h1>Catalog</h1>
+      ${books.map((b) => html`<${Book} key=${b.id} book=${b} onAdded=${load} />`)}`;
+  }
+
+  ReactDOM.createRoot(document.getElementById("root")).render(html`<${Catalog} />`);
+</script>
+</body>
+</html>

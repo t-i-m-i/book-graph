@@ -1,4 +1,5 @@
 // Express app. GraphQL needs just ONE route: every query and mutation is a POST to /graphql.
+import path from "node:path";
 import express from "express";
 import { createHandler } from "graphql-http/lib/use/express";
 import { createDb, seed } from "./db.ts";
@@ -16,6 +17,9 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 // graphql-http speaks the standard "GraphQL over HTTP" protocol.
 // `context` runs per request, so each request gets fresh DataLoaders (their cache must not leak between users).
 app.all("/graphql", createHandler({ schema, context: () => createContext(db) }));
+
+// A real client page: a static HTML file whose React code sends its own queries to /graphql.
+app.get("/catalog", (_req, res) => res.sendFile(path.join(import.meta.dirname, "catalog.html")));
 
 // GraphiQL: a browser playground for writing queries, loaded from a CDN.
 app.get("/", (_req, res) => {
